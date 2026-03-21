@@ -1,108 +1,138 @@
-
 import axios from "axios";
 import { createContext, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
 export const StoreContext = createContext(null);
 
-const StoreContextProvider = (props) => {
+const StoreContextProvider = ({ children }) => {
   const [cartItems, setCartItems] = useState({});
-  const url = "http://localhost:4000";
-  //https://food-delivery-backend-5b6g.onrender.com
-  const [token, setToken] = useState("");
   const [food_list, setFoodList] = useState([]);
+  const [token, setToken] = useState("");
+  const [loading, setLoading] = useState(true);
 
+  const url = "http://localhost:4000";
+
+  // ✅ DEFINE FUNCTIONS FIRST
+  // Add to cart
   const addToCart = async (itemId) => {
-    if (!cartItems[itemId]) {
-      setCartItems((prev) => ({ ...prev, [itemId]: 1 }));
-    } else {
-      setCartItems((prev) => ({ ...prev, [itemId]: prev[itemId] + 1 }));
-    }
+    setCartItems((prev) => ({
+      ...prev,
+      [itemId]: (prev[itemId] || 0) + 1
+    }));
+
     if (token) {
-      const response=await axios.post(
-        url + "/api/cart/add",
-        { itemId },
-        { headers: { token } }
-      );
-      if(response.data.success){
-        toast.success("item Added to Cart")
-      }else{
-        toast.error("Something went wrong")
+      try {
+        await axios.post(
+          `${url}/api/cart/add`,
+          { itemId },
+          { headers: { token: token } }
+        );
+      } catch (err) {
+        console.log("Cart sync error:", err);
       }
     }
   };
 
+  // Remove from cart
   const removeFromCart = async (itemId) => {
-    setCartItems((prev) => ({ ...prev, [itemId]: prev[itemId] - 1 }));
+    setCartItems((prev) => {
+      const current = prev[itemId] || 0;
+      if (current <= 1) {
+        const updated = { ...prev };
+        delete updated[itemId];
+        return updated;
+      }
+      return { ...prev, [itemId]: current - 1 };
+    });
+
     if (token) {
-      const response= await axios.post(
-        url + "/api/cart/remove",
-        { itemId },
-        { headers: { token } }
-      );
-      if(response.data.success){
-        toast.success("item Removed from Cart")
-      }else{
-        toast.error("Something went wrong")
+      try {
+        await axios.post(
+          `${url}/api/cart/remove`,
+          { itemId },
+          { headers: { token: token } }
+        );
+      } catch (err) {
+        console.log("Cart sync error:", err);
       }
     }
   };
 
+  // Get total cart amount
   const getTotalCartAmount = () => {
-    let totalAmount = 0;
+    let total = 0;
     for (const item in cartItems) {
       if (cartItems[item] > 0) {
-        let itemInfo = food_list.find((product) => product._id === item);
-        totalAmount += itemInfo.price * cartItems[item];
+        const info = food_list.find((f) => f._id === item);
+        if (info) {
+          total += info.price * cartItems[item];
+        }
       }
     }
-    return totalAmount;
+    return total;
   };
 
+  // Fetch food list
   const fetchFoodList = async () => {
-    const response = await axios.get(url + "/api/food/list");
-    if (response.data.success) {
-      setFoodList(response.data.data);
-    } else {
-      alert("Error! Products are not fetching..");
-    }
-  };
-
-  const loadCardData = async (token) => {
-    const response = await axios.post(
-      url + "/api/cart/get",
-      {},
-      { headers: { token } }
-    );
-    setCartItems(response.data.cartData);
-  };
-
-  useEffect(() => {
-    async function loadData() {
-      await fetchFoodList();
-      if (localStorage.getItem("token")) {
-        setToken(localStorage.getItem("token"));
-        await loadCardData(localStorage.getItem("token"));
+    try {
+      const response = await axios.get(`${url}/api/food/list`);
+      if (response.data.success) {
+        setFoodList(response.data.data);
       }
+    } catch (err) {
+      toast.error("Failed to load food items");
+    } finally {
+      setLoading(false);
     }
-    loadData();
+  };
+
+  // Load cart data
+  const loadCartData = async (token) => {
+    try {
+      const response = await axios.post(
+        `${url}/api/cart/get`,
+        {},
+        { headers: { token: token } }
+      );
+      if (response.data.success) {
+        setCartItems(response.data.cartData || {});
+      }
+    } catch (err) {
+      console.log("Error loading cart:", err);
+    }
+  };
+
+  // ✅ THEN USE THEM IN USEEFFECT
+  useEffect(() => {
+    const init = async () => {
+      await fetchFoodList();
+      const storedToken = localStorage.getItem("token");
+      if (storedToken) {
+        setToken(storedToken);
+        await loadCartData(storedToken);
+      }
+    };
+    init();
   }, []);
 
+  // ✅ FINALLY CREATE THE CONTEXT VALUE OBJECT
   const contextValue = {
     food_list,
     cartItems,
-    setCartItems,
-    addToCart,
-    removeFromCart,
+    addToCart,        // Now these are defined!
+    removeFromCart,   // Now these are defined!
     getTotalCartAmount,
     url,
     token,
     setToken,
+    loading,
   };
+
   return (
     <StoreContext.Provider value={contextValue}>
-      {props.children}
+      {children}
     </StoreContext.Provider>
   );
 };
+
 export default StoreContextProvider;

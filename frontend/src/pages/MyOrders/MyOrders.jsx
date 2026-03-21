@@ -1,4 +1,3 @@
-
 import React, { useContext, useEffect, useState } from "react";
 import "./MyOrders.css";
 import { StoreContext } from "../../context/StoreContext";
@@ -9,11 +8,15 @@ const MyOrders = () => {
   const { url, token } = useContext(StoreContext);
   const [data, setData] = useState([]);
 
+  const formatPrice = (price) => {
+    return `₹${price}`;
+  };
+
   const fetchOrders = async () => {
     const response = await axios.post(
       url + "/api/order/userorders",
       {},
-      { headers: { token } }
+      { headers: { Authorization: `Bearer ${token}` } }
     );
     if (response.data.success) {
       setData(response.data.data);
@@ -25,6 +28,7 @@ const MyOrders = () => {
       fetchOrders();
     }
   }, [token]);
+
   return (
     <div className="my-orders">
       <h2>Orders</h2>
@@ -42,7 +46,7 @@ const MyOrders = () => {
                   }
                 })}
               </p>
-              <p>${order.amount}.00</p>
+              <p>{formatPrice(order.amount)}</p>
               <p>items: {order.items.length}</p>
               <p>
                 <span>&#x25cf;</span>
